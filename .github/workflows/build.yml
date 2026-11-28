@@ -41,6 +41,8 @@ jobs:
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3
           rm -rf ak3/.git ak3/.github ak3/README.md ak3/modules ak3/patch ak3/ramdisk
           cp out/arch/arm64/boot/Image ak3/Image
+          rm ak3/Image
+          cp out/arch/arm64/boot/Image.gz-dtb ak3/Image.gz-dtb
           cat > ak3/anykernel.sh <<'EOF'
           #!/system/bin/sh
           properties() { '
