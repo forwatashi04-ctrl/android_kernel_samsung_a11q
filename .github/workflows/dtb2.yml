@@ -1,0 +1,64 @@
+name: Info GPU DTB
+on:
+  workflow_dispatch:
+
+jobs:
+  dtb:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install dtc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler python3
+
+      - name: Info GPU
+        run: |
+          mkdir out
+          python3 - <<'PY'
+          import struct, glob, subprocess
+          d = open('dtb_stock_a11', 'rb').read()
+          magic = b'\xd0\x0d\xfe\xed'
+          pos = 0
+          n = 0
+          while True:
+              i = d.find(magic, pos)
+              if i < 0:
+                  break
+              total = struct.unpack('>I', d[i+4:i+8])[0]
+              if total < 64 or i + total > len(d):
+                  pos = i + 4
+                  continue
+              open('out/dtb_%d.dtb' % n, 'wb').write(d[i:i+total])
+              subprocess.run(['dtc', '-I', 'dtb', '-O', 'dts', '-o', 'out/dtb_%d.dts' % n, 'out/dtb_%d.dtb' % n], stderr=subprocess.DEVNULL)
+              n += 1
+              pos = i + total
+          for f in sorted(glob.glob('out/*.dts')):
+              L = open(f).read().split('\n')
+              print('=====', f)
+              for l in L:
+                  s = l.strip()
+                  if s.startswith(('model', 'qcom,msm-id', 'qcom,board-id')):
+                      print(s)
+              for i, l in enumerate(L):
+                  if 'gpu-pwrlevel' in l and l.rstrip().endswith('{'):
+                      ind = l[:len(l) - len(l.lstrip())]
+                      print('--- node line', i)
+                      j = i
+                      while j < len(L) and j < i + 400:
+                          t = L[j].strip()
+                          if t.endswith('{') or 'gpu-freq' in t or 'initial-pwrlevel' in t or 'speed-bin' in t or 'qcom,level' in t:
+                              print(L[j].rstrip())
+                          if L[j] == ind + '};' and j > i:
+                              break
+                          j += 1
+          PY
+
+      - name: Upload hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: dtb-out
+          path: out/
