@@ -1,0 +1,49 @@
+name: Decompile DTB
+on:
+  workflow_dispatch:
+
+jobs:
+  dtb:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install dtc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler python3
+
+      - name: Decompile
+        run: |
+          mkdir out
+          python3 - <<'PY'
+          import struct
+          d = open('dtb_stock_a11', 'rb').read()
+          print('size', len(d), 'head', d[:16].hex())
+          magic = b'\xd0\x0d\xfe\xed'
+          pos = 0
+          n = 0
+          while True:
+              i = d.find(magic, pos)
+              if i < 0:
+                  break
+              total = struct.unpack('>I', d[i+4:i+8])[0]
+              if total < 64 or i + total > len(d):
+                  pos = i + 4
+                  continue
+              open('out/dtb_%d.dtb' % n, 'wb').write(d[i:i+total])
+              print(n, i, total)
+              n += 1
+              pos = i + total
+          PY
+          for f in out/*.dtb; do dtc -I dtb -O dts -o ${f%.dtb}.dts $f 2>/dev/null || true; done
+          ls -la out
+          grep -l -i "gpu-pwrlevels" out/*.dts || true
+
+      - name: Upload hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: dtb-out
+          path: out/
